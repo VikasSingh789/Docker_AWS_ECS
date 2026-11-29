@@ -141,10 +141,7 @@ Provide or Give Security Credentials for the User
 -> Now We have Access Key and Secret Access Key for User "AWS_CLI_ECR"
 -> To Check If which user is Authenticated:- "aws sts get-caller-identity"
 -> CMD to check configured Access Key:- "aws configure list"
--> "AKIAQREYW3UY6PVM6MYA" and "bsbsbICttAsBqx2Fy1PRuHzl3QkdXUWmYne2l6L2"
-
-AWS_ACCESS_KEY_ID=<YOUR_ACCESS_KEY>
-AWS_SECRET_ACCESS_KEY=<YOUR_SECRET_KEY>
+-> AID:- "AKIAQREYW3UY6PVM6MYA" and SID:- "bsbsbICttAsBqx2Fy1PRuHzl3QkdXUWmYne2l6L2"
 
 
 
@@ -201,9 +198,9 @@ Configure AWS CLI
 -> We Will Configure Your AWS CLI to use Security Credentials that we have generated.
 -> Since We have Already Installed AWS CLI in Local Mac Machine, Go to Local Machine Mac Terminal and execute cmd "aws configure"
 -> Once we Execute "aws configure", we will be asked to provide below Details
--> "AKIAQREYW3UY6PVM6MYA" and "bsbsbICttAsBqx2Fy1PRuHzl3QkdXUWmYne2l6L2"
-AWS_ACCESS_KEY_ID=<YOUR_ACCESS_KEY>
-AWS_SECRET_ACCESS_KEY=<YOUR_SECRET_KEY>
+-> AID:- "AKIAQREYW3UY6PVM6MYA" and SID:- "bsbsbICttAsBqx2Fy1PRuHzl3QkdXUWmYne2l6L2"
+AWS_AKI=<YOUR_ACCESS_KEY>
+AWS_SAK=<YOUR_SECRET_KEY>
 Default region name [None]: ap-southeast-2
 Default output format [None]: json
 -> CLI Will Store All these Configurations Details in a Default Credentials File in our Computer.
