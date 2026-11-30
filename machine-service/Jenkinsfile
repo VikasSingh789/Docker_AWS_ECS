@@ -1,0 +1,19 @@
+pipeline {
+    agent any
+
+    stages {
+
+        stage('Verify Jenkins') {
+            steps {
+                echo 'Jenkins Pipeline is working'
+            }
+        }
+
+        stage('Verify Project Structure') {
+            steps {
+                sh 'pwd'
+                sh 'ls -ltr'
+            }
+        }
+    }
+}
