@@ -15,5 +15,13 @@ pipeline {
                 sh 'ls -ltr'
             }
         }
+
+        stage('Build Application') {
+            steps {
+                dir('machine-service') {
+                    sh 'mvn clean package'
+                }
+            }
+        }
     }
 }
