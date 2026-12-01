@@ -19,31 +19,61 @@ pipeline {
         stage('Build Application') {
             steps {
                 dir('machine-service') {
+
+                    echo 'Starting Maven Build...'
+
                     sh 'mvn clean package'
+
+                    echo 'Maven Build Successful.'
                 }
             }
         }
-		
-		stage('Docker Build') {
-			steps {
-				dir('machine-service') {
-					echo 'Starting Docker Image Build...'
-					sh 'docker build -t machine-service:latest .'
-					echo 'Docker Image Built Successfully.'
-					sh 'docker images'
-				}
-			}
-		}
-		
-		stage('ECR Login') {
-			steps {
-				echo 'Starting ECR Login...'
-				sh '''
-				aws ecr get-login-password --region ap-southeast-2 | \
-				docker login --username AWS --password-stdin 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com
-				'''
-				echo 'ECR Login Successful.'
-			}
-		}
+
+        stage('Docker Build') {
+            steps {
+                dir('machine-service') {
+
+                    echo '=============================='
+                    echo 'Starting Docker Build Stage'
+                    echo '=============================='
+
+                    sh 'docker build -t machine-service:v10 .'
+
+                    echo '=============================='
+                    echo 'Docker Build Completed'
+                    echo '=============================='
+
+                    sh 'docker images'
+                }
+            }
+        }
+
+        stage('ECR Login') {
+            steps {
+
+                echo 'Starting ECR Login...'
+
+                sh '''
+                aws ecr get-login-password --region ap-southeast-2 | \
+                docker login --username AWS --password-stdin 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com
+                '''
+                echo 'ECR Login Successful.'
+            }
+        }
+
+        stage('Push Image To ECR') {
+            steps {
+
+                echo 'Starting ECR Push...'
+
+                sh '''
+                docker tag machine-service:v10 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com/machine-service:v10
+
+                docker push 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com/machine-service:v10
+                '''
+
+                echo 'Docker Image Pushed To ECR Successfully.'
+            }
+        }
     }
 }
