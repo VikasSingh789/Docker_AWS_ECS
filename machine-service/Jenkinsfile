@@ -122,6 +122,22 @@ pipeline {
                 echo 'New ECS Task Definition Registered Successfully.'
             }
         }
+		
+		stage('Deploy To ECS') {
+			steps {
+				echo "Triggering ECS Deployment..."
+
+				sh """
+					aws ecs update-service \
+					--cluster ${ECS_CLUSTER} \
+					--service ${ECS_SERVICE} \
+					--task-definition ${TASK_DEFINITION} \
+					--force-new-deployment
+				"""
+
+				echo "ECS Deployment Triggered Successfully."
+			}
+		}
     }
 
     post {
