@@ -34,5 +34,16 @@ pipeline {
 				}
 			}
 		}
+		
+		stage('ECR Login') {
+			steps {
+				echo 'Starting ECR Login...'
+				sh '''
+				aws ecr get-login-password --region ap-southeast-2 | \
+				docker login --username AWS --password-stdin 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com
+				'''
+				echo 'ECR Login Successful.'
+			}
+		}
     }
 }
