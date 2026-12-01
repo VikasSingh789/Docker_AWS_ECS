@@ -27,7 +27,10 @@ pipeline {
 		stage('Docker Build') {
 			steps {
 				dir('machine-service') {
+					echo 'Starting Docker Image Build...'
 					sh 'docker build -t machine-service:latest .'
+					echo 'Docker Image Built Successfully.'
+					sh 'docker images'
 				}
 			}
 		}
