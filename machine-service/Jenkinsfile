@@ -1,5 +1,15 @@
 pipeline {
+
     agent any
+
+    environment {
+        
+        AWS_ACCOUNT_ID = '036827487537'
+        AWS_REGION = 'ap-southeast-2'
+        ECR_REPOSITORY = 'machine-service'
+
+        IMAGE_TAG = "v${BUILD_NUMBER}"
+    }
 
     stages {
 
@@ -33,15 +43,15 @@ pipeline {
             steps {
                 dir('machine-service') {
 
-                    echo '=============================='
-                    echo 'Starting Docker Build Stage'
-                    echo '=============================='
+                    echo '==================================='
+                    echo "Building Docker Image : ${IMAGE_TAG}"
+                    echo '==================================='
 
-                    sh 'docker build -t machine-service:v10 .'
+                    sh """
+                    docker build -t ${ECR_REPOSITORY}:${IMAGE_TAG} .
+                    """
 
-                    echo '=============================='
-                    echo 'Docker Build Completed'
-                    echo '=============================='
+                    echo 'Docker Build Successful.'
 
                     sh 'docker images'
                 }
@@ -53,10 +63,12 @@ pipeline {
 
                 echo 'Starting ECR Login...'
 
-                sh '''
-                aws ecr get-login-password --region ap-southeast-2 | \
-                docker login --username AWS --password-stdin 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com
-                '''
+                sh """
+                aws ecr get-login-password --region ${AWS_REGION} | \
+                docker login --username AWS --password-stdin \
+                ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
+                """
+
                 echo 'ECR Login Successful.'
             }
         }
@@ -64,16 +76,37 @@ pipeline {
         stage('Push Image To ECR') {
             steps {
 
-                echo 'Starting ECR Push...'
+                echo "Pushing Docker Image : ${IMAGE_TAG}"
 
-                sh '''
-                docker tag machine-service:v10 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com/machine-service:v10
+                sh """
+                docker tag ${ECR_REPOSITORY}:${IMAGE_TAG} \
+                ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}
 
-                docker push 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com/machine-service:v10
-                '''
+                docker push \
+                ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}
+                """
 
-                echo 'Docker Image Pushed To ECR Successfully.'
+                echo "Docker Image ${IMAGE_TAG} Pushed Successfully."
             }
+        }
+    }
+
+    post {
+
+        success {
+
+            echo '==================================='
+            echo "BUILD SUCCESSFUL"
+            echo "Docker Image : ${IMAGE_TAG}"
+            echo "Repository   : ${ECR_REPOSITORY}"
+            echo '==================================='
+        }
+
+        failure {
+
+            echo '==================================='
+            echo 'BUILD FAILED'
+            echo '==================================='
         }
     }
 }
