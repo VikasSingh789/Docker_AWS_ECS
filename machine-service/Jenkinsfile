@@ -23,5 +23,13 @@ pipeline {
                 }
             }
         }
+		
+		stage('Docker Build') {
+			steps {
+				dir('machine-service') {
+					sh 'docker build -t machine-service:latest .'
+				}
+			}
+		}
     }
 }
