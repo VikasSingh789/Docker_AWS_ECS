@@ -3,6 +3,7 @@ package com.docker.machine.controller;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,6 +51,12 @@ public class MachineController {
 	public Employee getEmployeeById(@PathVariable Long empId){
 		log.info("In MachineController :: getEmployeeById()  empId:{}", empId);
 		return employeeService.findById(empId);
+	}
+	
+	@GetMapping("/getEmployees")
+	public List<Employee> getEmployees(){
+		log.info("In MachineController :: getEmployees()");
+		return employeeService.findAllEmployees();
 	}
 
 }

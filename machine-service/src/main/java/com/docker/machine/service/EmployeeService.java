@@ -1,5 +1,7 @@
 package com.docker.machine.service;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 
 import com.docker.machine.entity.Employee;
@@ -23,4 +25,8 @@ public class EmployeeService {
     	log.info("In EmployeeService::findById(). id:{}", id);
         return employeeRepository.findEmployeeById(id);
     }
+
+	public List<Employee> findAllEmployees() {
+		return employeeRepository.findAll();
+	}
 }
