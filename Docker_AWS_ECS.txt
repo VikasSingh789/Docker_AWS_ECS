@@ -75,6 +75,39 @@ Step-by-Step Flow
 ================================================================================================================================
 ================================================================================================================================
 
+EC2 Deployment Disadvantages
+----------------------------
+-> Server Management:- Need to create, patch, upgrade, and maintain EC2 instances yourself. Install Java, Docker, Docker Compose, security updates manually.
+-> Manual Scaling:- If traffic spikes, Need additional EC2 instances and configure deployments. Scaling is not automatic unless you configure Auto Scaling Groups.
+-> Infrastructure Monitoring:- Responsible for disk space, CPU, memory, OS monitoring. You already experienced a disk-space issue while deploying report-service.
+-> Higher Operational Overhead:- Need to manage SSH access, OS upgrades, Docker upgrades, backups, and security hardening.
+-> Pay for Idle Servers:- EC2 runs 24/7 whether traffic exists or not. You pay for the instance even when no requests are coming.
+
+ECS Fargate - Advantages
+-------------------------
+1) No Server Management:- No EC2 provisioning, patching, or OS maintenance. AWS manages the underlying infrastructure.
+2) Self-Healing:- If a Task crashes, ECS Service automatically launches a replacement Task. Maintains the desired task count. Rolling out Updates.
+3) Auto Scaling:- Automatically increases or decreases Tasks based on CPU, Memory, or request load.
+Example:- If CPU > 70% -> Create More Tasks
+4) Pay for What You Use:- Charged only for the CPU and Memory allocated to running Tasks. No need to keep dedicated servers running.
+
+Fargate:-
+---------
+-> Server Management (without managing servers). AWS serverless compute engine that runs your containers without you managing servers.
+-> Amazon ECS Manages Containers. AWS Fargate (Containers 1 + Containers 2). AWS manages the underlying servers.
+
+-> But With Amazon ECS Manages Containers. EC2 Instance (Containers 1 + Containers 2). You manage the EC2 servers.
+
+----------------------------------------------------------------------------------------------------------------------
+
+When should you use which
+-------------------------
+-> ECS + EC2: When you need more infrastructure control or want to optimize costs for consistent, high workloads.
+-> ECS + Fargate: When you want to run containers without managing servers and prefer simpler infrastructure management.
+
+================================================================================================================================
+================================================================================================================================
+
 Task-1:- Push Docker Images to Elastic Container Registry (ECR)
 ---------------------------------------------------------------
 -> Jus Like We Build Docker Images and We Push Docker Images to Docker Hub Repository, In Same way we Push Images to AWS ECR.
@@ -795,51 +828,6 @@ How Cloud Watch Logs Enabled While Working with ECS
 
 -------------------------------------------------------------------------------------------------------------------------------------------
 -------------------------------------------------------------------------------------------------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
