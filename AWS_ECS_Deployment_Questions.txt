@@ -1,0 +1,60 @@
+Q) What is jq ?
+A) jq is a command-line tool used to read, filter, extract, and modify JSON data.
+-> When Jenkins receives JSON output from AWS CLI, we use jq to extract the information we need.
+-> Think of it like this:
+JSON = Data format.
+jq = Tool to read and manipulate JSON.
+Jenkins = Executes jq commands in the pipeline.
+
+Why do we need jq in Jenkins ?
+-------------------------------
+-> Suppose Jenkins executes this AWS command: aws ecs describe-task-definition --task-definition machine_microservice
+-> AWS returns a large JSON response containing:
+Task definition ARN
+Revision number
+Container definitions
+CPU and memory
+Environment variables
+Image details
+Port mappings
+
+-> But perhaps we only need the task definition revision.
+-> Instead of manually reading the entire JSON response, we use jq.
+
+Ex:- aws ecs describe-task-definition --task-definition machine_microservice | jq '.taskDefinition.revision'
+Output:- 20 (Task Revision with 20 Has been Created)
+-> That's the purpose of jq: extracting the information we need from JSON.
+
+jq Command                Purpose
+----------                -----------
+.revision                 Extracts the ECS task definition revision number.
+.taskDefinition           Extracts the complete task definition object.
+.containerDefinitions     Extracts container configuration details.
+.image                    Extracts the Docker container image name or URI.
+del(.field)               Removes a specific field from JSON.
+select()                  Filters JSON records based on a condition.
+keys                      Displays all keys (field names) in a JSON object.
+
+------------------------------------------------------------------------------------------------------------------------------
+How to Perform Health Checks and Quality checks in CICD
+------------------------------------------------------------------------------------------------------------------------------
+
+Q) What happens If ECS Build Fails
+A) It depends on Deployment Circuit Breaker configuration.
+
+ECS starts deploying Revision 16.
+New tasks fail health checks or fail to start.
+ECS detects deployment failure.
+ECS automatically rolls back to the last successfully completed deployment (Revision 15).
+
+If Rollback is disabled
+ECS does not automatically revert to Revision 15. The deployment can remain failed, and you need to update the service back to Revision 15 yourself.
+
+Where to enable automatic rollback?
+In AWS Console:
+ECS → Cluster → Service → Update Service → Deployment configuration.
+Enable:
+- Deployment circuit breaker
+- Enable rollback
+
+------------------------------------------------------------------------------------------------------------------------------

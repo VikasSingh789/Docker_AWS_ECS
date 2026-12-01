@@ -1,0 +1,722 @@
+Step - 1: Create EC2 Instance for Jenkins
+-------------------------------------------
+Create a new EC2 instance with: Name:- jenkins-ecs-server
+AMI:- Amazon Linux 2023
+Instance Type:- t3.small (2GB RAM)
+Key Pair:- Use the same:vikas-keypair.pem. or Create a New One. I Opted to use for Existing Key-Pair.
+Security Group Name:- jenkins-ecs-sg
+Security Group 1:-
+Type	        Port	Source
+SSH	            22	    MyIP    (22 -> EC2 access)	
+Security Group 1:-
+Type	        Port	Source
+Custom TCP	    8080	0.0.0.0/0    (8080 -> Jenkins UI)
+
+-> Port 22 is for SSH. We Do SSH to connect to AWS EC2 via .pem File.
+-> If We Dont Expose 22 Port, ssh will fail to connect to AWS EC2.
+-> Selected Source as MyIP since I want only My 1 Mac Machine to do SSH to connect to EC2
+
+-> Port 8080 is for Jenkins UI. Jenkins Runs on Port 8080.
+-> Without Port 8080, Jenkins Website ir Jenkins UI can't be reached.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 2: Connect to the Jenkins EC2 via SSH
+----------------------------------------------
+-> From mac Terminal run "ssh -i vikas-keypair.pem ec2-user@32.237.93.185".
+-> IP Address "32.237.93.185" is New Public IP from EC2 Instance "jenkins-ecs-server" Server.
+-> We are Doing this ssh in Local Machine Terminal to Connect to AWS Console.
+-> Earlier We were directly using AWS Console -> Connect Option to connect to AWS Console.
+-> Make Sure U give Permissions to "vikas-keypair.pem" file By running cmd "chmod 400 vikas-keypair.pem"
+
+-> Once "ssh -i vikas-keypair.pem ec2-user@32.237.93.185" executed, We will be Logged into AWS EC2. 
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 3: Update Packages
+--------------------------
+-> Run "sudo dnf update -y"
+-> This Will Updates Packages metadata, Install Latest Security Fixes and Ensures Jenkins Dependencies install cleanly.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 4: Install Java 21
+--------------------------
+-> Run "sudo dnf install java-21-amazon-corretto -y" to Install Java-21 in EC2 Jenkins Server "jenkins-ecs-server".
+-> We Install Java-21 Because Jenkins itself is a Java Application.
+-> Jenkins runs on Java Runtime (JVM). Without Java, Jenkins won't even start.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 5: Add the Jenkins Repository
+-------------------------------------
+-> Run Below Commands 1 by 1,
+sudo wget -O /etc/yum.repos.d/jenkins.repo https://pkg.jenkins.io/redhat-stable/jenkins.repo
+sudo rpm --import https://pkg.jenkins.io/redhat-stable/jenkins.io-2023.key
+-> We do this to Tell AWS EC2 Linux to Download Jenkins from Official Jenkins Package Repository.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 6: Install Jenkins
+--------------------------
+-> Run "sudo dnf install jenkins -y"
+-> Verify Jenkins Version "jenkins --version"
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 7: Start Jenkins Service
+--------------------------------
+-> Run "sudo systemctl start jenkins" to Start Jenkins.
+-> Verify If Jenkins is Active and Running "sudo systemctl status jenkins"
+-> Press :q to exit the status screen.
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 8: Open Jenkins in Browser
+----------------------------------
+-> From Mac Browser, Open "http://32.237.93.185:8080". Make sure to use "http" and Not "https".
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 9: Get the Initial Admin Password
+----------------------------------------
+-> Once u see "Unlock Jenkins" Page Once u Hit URL "http://32.237.93.185:8080" in Browser.
+-> Come Back to EC2 Terminal and Run "sudo cat /var/lib/jenkins/secrets/initialAdminPassword" to Get Initial Admin Password
+-> You'll get something like "93e1c486067c4f93851cec557b515e0c" and Copy it.
+-> Go Back to Browser where Jenkins Page Opened and shows "Unlock Jenkins" and Paste pwd under "Admin Password" and Continue.
+
+Install Recommended Plugins
+---------------------------
+-> Choose:Install Suggested Plugins. Wait 5-10 minutes.
+-> Don't choose "Select Plugins to Install" for now.
+-> After Plugin Installation, Jenkins asks: Create First Admin User.
+-> If we Skip or Missed to Create First Admin User, then We need to Login into Jenkins Using http://13.236.87.209:8080 with initialAdminPassword. 
+
+Create Admin User
+-----------------
+Username : admin
+Password : JenkinsDockerAWSECS
+Name     : Vikas Singh
+Email    : vks.singhf@gmail.com
+
+Jenkins URL:- http://32.237.93.185:8080/ (Will Be Populated once u Fill Create Admin User Form).
+-> Dont change Anything -> Save and Finish -> Start Using Jenkins.
+-> Now U will be Redirected to Jenkins Dashboard Page.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 10: Install Git and Maven on Jenkins Server
+---------------------------------------------------
+-> Will do SSH from Local Terminal to Connect to AWS EC2 Console.
+-> Run "sudo dnf install git -y" to Install git in AWS EC2 Jenkins Server.
+-> Verify Git Version Using "git --version"
+
+-> Run "sudo dnf install maven -y"
+-> Verify Same "mvn --version"
+-> Jenkins Will use "mvn clean package" to create jar file for our Microservices.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 11: Install Docker on Jenkins EC2
+-----------------------------------------
+-> Install Docker:- "sudo dnf install docker -y"
+-> Start Docker:- "sudo systemctl start docker"
+-> Enable Docker after Reboot:- "sudo systemctl enable docker"
+-> Verify Docker Version:- "docker --version"
+
+-> Jenkins will use Docker Build and Push Command to Build Image and Push Images to ECR Repository.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 12: Give Jenkins Permission to Use Docker
+--------------------------------------------------
+-> If You Logged into AWS Console By ".pem" file, You will see, You will be Logged in as "ec2-user" User.
+-> But, By Default, "ec2-user" can use Docker But Jenkins cannot use Docker.
+-> So We Must add Jenkins user to the Docker group.
+
+-> Run "sudo usermod -aG docker jenkins" //To Add "jenkins" user to Docker Group
+-> Restart Docker:- "sudo systemctl restart docker"
+-> Restart Jenkins:- "sudo systemctl restart jenkins"
+-> Verify If Jenkins is Up after Restart:- "sudo systemctl status jenkins"
+-> Verify If Jenkins has Docker Permissions Now:- "sudo -u jenkins docker ps"
+
+Explanation:-
+--------------
+-> Currently I Have 3 Different Users.
+1) User 1: admin (Jenkins UI Login User). Created on Jenkins Web Page.
+2) User 2: ec2-user (Linux User). This User got Created when we Created New EC2 Instance for "jenkins-ecs-server".
+3) User 3: jenkins (Linux Service User)
+
+-> "jenkins" User Got Created when we Installed jenkins in this EC2 Instance.
+-> When Docker is Installed, Linux Creates "docker group" and "Docker daemon Socket" owned by Only "root" or "Members of docker group".
+-> Means only "root" or "Members of docker group" only can execute Docker Commands.
+
+-> But "jenkins" is not a Member of Docker Group and thus "jenkins" user cannot run Docker Commands.
+-> By cmd "sudo usermod -aG docker jenkins", We are Adding Linux User "jenkins" to Linux Group "docker".
+-> Therefore, We grant Docker Permission to the Linux "jenkins" user.
+-> So That "jenkins" can execute docker build and push commands.
+
+Breakdown:-
+------------
+sudo usermod -aG docker jenkins
+usermod:- Modify a Linux User
+-a:- Append. Dont Remove Existing Groups.
+-G docker:- Add to Docker Group
+jenkins:- This Linux User Being Modified.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 13: Verify AWS CLI Installation
+---------------------------------------
+-> Run "aws --version" to Check if AWS CLI is Installed or Not.
+-> Above cmd shows CLI Version then its Already Installed else we install using "sudo dnf install awscli -y" and verify again with "aws --version".
+
+-> We Need AWS CLI so that jenkins can Execute Below AWS Commands,
+Login to AWS CLI:- "aws ecr get-login-password"
+To Create a New Task Definition Revision:- "aws ecr register-task-definition"
+To Deploy New Revision to ECS:- "aws ecs update-service".
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 14: Create IAM Role For Jenkins EC2
+-------------------------------------------
+-> AWS Console -> IAM -> Roles -> Create Role
+-> Select "Trusted Entity Type" as "AWS Service".
+-> Select UseCase as EC2, Click Next.
+-> Search and Select "AmazonEC2ContainerRegistryPowerUser" and "AmazonECS_FullAccess" and Attach These Policies. Click Next
+-> Give RoleName as "jenkins-ecs-role". CLick "Create Role".
+
+Explanation:-
+--------------
+Permission Type - 1: PEM File
+------------------------------
+-> We Already have pem file. But this File is only to connect to EC2 jenkins-ecs-server From Your Laptop via SSH.
+-> But This PEM file can't push Docker Images, cant update ECS Service, Cant call AWS API's
+-> PEM only Job is to Authentication for SSH Login.
+
+Permission Type - 2: Docker Permission
+---------------------------------------
+-> We Added "jenkins" user to Docker Group, SO that jenkins can perform Docker build, Docker tag and Docker push.
+-> But Docker Permission can't update ECS Service and can't call ECR API's.
+-> It Can Perform only Docker related Commands.
+
+Permission Type - 3: AWS Permissions
+-------------------------------------
+-> Suppose Jenkins runs "aws ecr get-login-password" to login AWS ECR and push or pull Images.
+-> To Authorize the Command, It will ask who are you ? and Do you have Permissions ?
+
+-> Thats Where IAM Comes in.
+
+Previous Project
+-----------------
+-> Docker Hub was External and we stored Docker username and password inside Jenkins Credentials to push Images to Docker Hub.
+-> We Stored PEM File inside Jenkins Credentials, Because Jenkins Needed PEM file to do "SSH into EC2".
+
+Current AWS ECS Project
+-----------------------
+-> Flow Will be Different. Jenkins -> AWS ECR -> AWS ECS
+-> AWS Wants "IAM Authorization" before Allowing Push Images(aws ecr...) and Update ECS Service(aws ecs...) commands.
+
+Option 1 - Old Style (Access Key)
+---------------------------------
+-> We Could Create "IAM User" and Generate "Access Key" and "Secret Key".
+-> Then Store them in Jenkins Like Under Jenkins Credentials(AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY)
+
+Problems
+--------
+-> Keys Can Expire, Leak, Be Rotated and Be Misused.
+-> Somebody can Copy "AWS_SECRET_ACCESS_KEY" and may use Your AWS Account.
+
+Option 2 - Modern AWS Way (IAM Role) (We are Currently Following)
+------------------------------------------------------------------
+-> Instead of Storing Keys, AWS automatically provides Credentials.
+-> EC2 -> IAM ROLE -> Temporart Credentials.
+
+-> Suppose Jenkins Executes "aws ecr get-login-password"
+-> AWS Checks Whether "EC2 has Role ?".
+-> Yes. Role has ECR Permissions. Allowed.
+
+Why These Policies
+-------------------
+AmazonEC2ContainerRegistryPowerUser:-
+--------------------------------------
+-> Policy "AmazonEC2ContainerRegistryPowerUser" Allows
+ECR Login
+ECR Push
+ECR Pull
+ECR Repository Access
+-> Without these policy, If we do "aws ecr get-login-password" then we will get "AccessDeniedException".
+
+AmazonECS_FullAccess:-
+------------------------
+-> Policy "AmazonECS_FullAccess" Allows,
+Create Task Definition Revision
+Describe Services
+Update ECS Service
+Deploy New ECS Version.
+-> Without this Policy, If we do "aws ecs update-service"(Update ECS Service) then we will get "AccessDeniedException"
+
+-> WIth IAM Role, We can do
+Jenkins -> AWS CLI -> IAM Role -> ECR and ECS (Permissions) -> Deployment Works.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 15: Attach IAM Role to Jenkins EC2
+-------------------------------------------
+-> Goto -> EC2 -> Instances -> Select "jenkins-ecs-server" Instance -> Actions -> Security -> Modify IAM Role
+-> Search for Select "jenkins-ecs-role" which recently created -> Click Update IAM Role.
+-> Now EC2 -> IAM Role Attached -> AWS Recognize EC2 Identity -> aws ecs update-service -> Allowed.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 16: Verify IAM Role is Working
+--------------------------------------
+-> "aws sts get-caller-identity":- SSH into EC2. Make Sure u Update your Mac IPAddress in Security Group You Created for "jenkins-ecs-server" under InBound Rules. This is Cos, Once We Restart our Mac, IPAddress will also gets Changed.
+-> Once Logged into EC2 Console, Run "aws sts get-caller-identity" to verify EC2 Instance can authenticate to AWS Using attached IAM Role.
+
+Verify ECR Repo Access
+-----------------------
+-> Run "aws ecr describe-repositories" to Verify that the attached IAM Role has ECR permissions and can access Amazon ECR repositories
+What This Validates:-
+1) Jenkins EC2 can authenticate to AWS using the attached IAM Role.
+2) IAM Role has ECR permissions.
+3) Verifies the policy:AmazonEC2ContainerRegistryPowerUser
+
+
+Verify ECS Access
+------------------
+-> Run "aws ecs list-clusters" to Verify that the attached IAM Role has ECS permissions and Jenkins EC2 can communicate with ECS
+What this validates:-
+1) Jenkins EC2 can access ECS APIs.
+2) IAM Role has ECS permissions.
+3) Verifies the policy:AmazonECS_FullAccess
+
+-> Now Jenkins EC2 Can Build Code, Can Build Docker Images, Can Access ECR and Can Access ECS.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step -17: Add Github Personal Access Token(PAT) to Jenkins Credentials
+-----------------------------------------------------------------------
+-> AWS Credentials Not Stored in Jenkins cos We are Using "IAM Role".
+-> But Github Cannot Access AWS IAM Role and Need to Store Github PAT in Jenkins Credentials.
+
+-> Jenkins Dashboard -> Manage Jenkins -> Credentials -> Click (System) -> Global Credentials -> Add Credentials
+-> Under Add Credentials, CLick "Username with Password".
+Username - VikasSingh789
+Password - Paste Github PAT
+ID - github-pat
+
+-> By Above Configuration, Jenkins can do git checkout on private Repository.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 18: Create a Pipeline Job
+---------------------------------
+-> Jenkins Dashboard -> New Item -> Name "machine-service-pipeline" -> Select "Project Type" as "Pipeline" -> Next or OK
+-> In Config Page Scroll to Pipeline,
+Select "Pipeline script from SCM"
+SCM - Git
+Repository URL - https://github.com/VikasSingh789/Docker_AWS_ECS.git
+Credentials - Select github-pat
+Branch Specifier - Use "*/main"
+Script Path - Provide "Jenkinsfile"
+
+Add Jenkins File in Github
+---------------------------
+-> Add filename with "Jenkinsfile" under Github Repo "Docker_AWS_ECS/machine-service" and Paste Below Groovy Script in file,
+Script:-
+pipeline {
+    agent any
+
+    stages {
+
+        stage('Verify Jenkins') {
+            steps {
+                echo 'Jenkins Pipeline is working'
+            }
+        }
+
+        stage('Verify Project Structure') {
+            steps {
+                sh 'pwd'
+                sh 'ls -ltr'
+            }
+        }
+    }
+}
+
+-> Above Script is to Check and Show List all files in the Current directory with Details once Repo Cloned Successfully.
+-> Goto Jenkins Homepage -> Click on pipeline "machine-service-pipeline" -> Configure
+-> Scroll to Script Path (Bottom in Page) -> Update Path with "machine-service/Jenkinsfile" -> Save.
+
+
+Error
+-----
+-> WHen i Ran 1st Build After Script, I was Facing Below Error
+Still waiting to schedule task
+Waiting for next available executor
+-> Jenkins cannot run any job because its executor/node is offline.
+
+-> So We Brought Jenkins Built-In Node Online. Manage Jenkins -> Nodes -> Click on Built-In Node
+-> Though i Make "Bring this node back online", In 3 secs it will goes down to Offline and in Red Again.
+
+
+Solution:
+---------
+-> Free Temp Space Threshold = 1 GiB But:951 MB < 1024 MB
+-> So Jenkins keeps forcing the node offline.
+
+-> Manage Jenkins -> Nodes -> Built-in Node -> Configure
+-> Under Node Properties, Check "Disk Space Monitoring Thresholds".
+-> Once u Check "Disk Space Monitoring Thresholds",  Change "Free Space Threshold" Value from "1GB" to "250Mib" and Save.
+-> Once Saved Changes, Run Build and Could See, Build is Finished Success.
+
+Add Maven Commands in Jenkins FIle Script
+------------------------------------------
+-> Since Previous Script was Successfully Builded. Will add "mvn clean package" as well to check if git can perform same,
+pipeline {
+    agent any
+
+    stages {
+
+        stage('Verify Jenkins') {
+            steps {
+                echo 'Jenkins Pipeline is working'
+            }
+        }
+
+        stage('Verify Project Structure') {
+            steps {
+                sh 'pwd'
+                sh 'ls -ltr'
+            }
+        }
+
+        stage('Build Application') {
+            steps {
+                dir('machine-service') {
+                    sh 'mvn clean package'
+                }
+            }
+        }
+    }
+}
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 19: Add Stages in Script
+-------------------------------
+-> Run "aws sts get-caller-identity" to get AccountID of AWS
+-> Added Phases like Docker Build, ECR Login and Push Image to ECR.
+-> Also Added Dynamic Values For AccountID, AWS-REGION, ECR_REPOSITORY Name and IMAGE_TAG.
+-> Instead of Manual Hardcode for Docker Image tag in Jenkins File, We Mapped Build Number equals to Image tag.
+-> We Triggered some Dummy Build so that i can match equal no. to Image tag v10.
+-> So Next Time, We do Build, Image will be automatically tags with Build 11. Hence our Image tag becomes v11.
+-> This Docker Image then will be Pushed to ECR Rep with New Tag v11.
+-> Script for the Same Below,
+pipeline {
+
+    agent any
+
+    environment {
+        
+        AWS_ACCOUNT_ID = '036827487537'
+        AWS_REGION = 'ap-southeast-2'
+        ECR_REPOSITORY = 'machine-service'
+
+        IMAGE_TAG = "v${BUILD_NUMBER}"
+    }
+
+    stages {
+
+        stage('Verify Jenkins') {
+            steps {
+                echo 'Jenkins Pipeline is working'
+            }
+        }
+
+        stage('Verify Project Structure') {
+            steps {
+                sh 'pwd'
+                sh 'ls -ltr'
+            }
+        }
+
+        stage('Build Application') {
+            steps {
+                dir('machine-service') {
+
+                    echo 'Starting Maven Build...'
+
+                    sh 'mvn clean package'
+
+                    echo 'Maven Build Successful.'
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                dir('machine-service') {
+
+                    echo '==================================='
+                    echo "Building Docker Image : ${IMAGE_TAG}"
+                    echo '==================================='
+
+                    sh """
+                    docker build -t ${ECR_REPOSITORY}:${IMAGE_TAG} .
+                    """
+
+                    echo 'Docker Build Successful.'
+
+                    sh 'docker images'
+                }
+            }
+        }
+
+        stage('ECR Login') {
+            steps {
+
+                echo 'Starting ECR Login...'
+
+                sh """
+                aws ecr get-login-password --region ${AWS_REGION} | \
+                docker login --username AWS --password-stdin \
+                ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
+                """
+
+                echo 'ECR Login Successful.'
+            }
+        }
+
+        stage('Push Image To ECR') {
+            steps {
+
+                echo "Pushing Docker Image : ${IMAGE_TAG}"
+
+                sh """
+                docker tag ${ECR_REPOSITORY}:${IMAGE_TAG} \
+                ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}
+
+                docker push \
+                ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}
+                """
+
+                echo "Docker Image ${IMAGE_TAG} Pushed Successfully."
+            }
+        }
+    }
+
+    post {
+
+        success {
+
+            echo '==================================='
+            echo "BUILD SUCCESSFUL"
+            echo "Docker Image : ${IMAGE_TAG}"
+            echo "Repository   : ${ECR_REPOSITORY}"
+            echo '==================================='
+        }
+
+        failure {
+
+            echo '==================================='
+            echo 'BUILD FAILED'
+            echo '==================================='
+        }
+    }
+}
+
+-> Till Now We have Completed Continuos Integration(CI) Part.
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+Step - 20: Add Deploy Stages in Script
+---------------------------------------
+-> After Completing CI Stage Like Pushing Image to ECR, We are Now Creating New Task Definition Revision.
+-> Updating Service with Newly Created Task Definition Revision No. and Enabling Force Deployment.
+
+pipeline {
+    agent any
+
+    environment {
+        AWS_ACCOUNT_ID = '036827487537'
+        AWS_REGION = 'ap-southeast-2'
+        ECR_REPOSITORY = 'machine-service'
+        ECS_CLUSTER = 'machine_app_microservices_fargate_cluster'
+        ECS_SERVICE = 'machine_ms_service_lb'
+        TASK_DEFINITION = 'machine_microservice_task_definition'
+        IMAGE_TAG = "v${BUILD_NUMBER}"
+    }
+
+    stages {
+
+        stage('Verify Jenkins') {
+            steps {
+                echo 'Jenkins Pipeline is working'
+            }
+        }
+
+        stage('Verify Project Structure') {
+            steps {
+                sh 'pwd'
+                sh 'ls -ltr'
+            }
+        }
+
+        stage('Build Application') {
+            steps {
+                dir('machine-service') {
+                    echo 'Starting Maven Build...'
+                    sh 'mvn clean package'
+                    echo 'Maven Build Successful.'
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                dir('machine-service') {
+                    echo '==================================='
+                    echo "Building Docker Image : ${IMAGE_TAG}"
+                    echo '==================================='
+
+                    sh """
+                        docker build --platform linux/arm64 -t ${ECR_REPOSITORY}:${IMAGE_TAG} .
+                    """
+
+                    echo 'Docker Build Successful.'
+                    sh 'docker images'
+                }
+            }
+        }
+
+        stage('ECR Login') {
+            steps {
+                echo 'Starting ECR Login...'
+
+                sh """
+                    aws ecr get-login-password --region ${AWS_REGION} |
+                    docker login --username AWS --password-stdin \
+                    ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
+                """
+
+                echo 'ECR Login Successful.'
+            }
+        }
+
+        stage('Push Image To ECR') {
+            steps {
+                echo "Pushing Docker Image : ${IMAGE_TAG}"
+
+                sh """
+                    docker tag ${ECR_REPOSITORY}:${IMAGE_TAG} \
+                    ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}
+
+                    docker push \
+                    ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}
+                """
+
+                echo "Docker Image ${IMAGE_TAG} Pushed Successfully."
+            }
+        }
+
+        stage('Register ECS Task Definition') {
+            steps {
+                echo "Creating ECS Task Definition for ${IMAGE_TAG}"
+
+                sh """
+                    aws ecs describe-task-definition \
+                    --task-definition ${TASK_DEFINITION} \
+                    --region ${AWS_REGION} \
+                    --query taskDefinition \
+                    > task-definition.json
+                """
+
+                sh """
+                    jq '
+                    del(
+                        .taskDefinitionArn,
+                        .revision,
+                        .status,
+                        .requiresAttributes,
+                        .compatibilities,
+                        .registeredAt,
+                        .registeredBy
+                    )
+                    |
+                    .containerDefinitions[0].image =
+                    "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}"
+                    ' task-definition.json > new-task-definition.json
+                """
+
+                sh """
+                    aws ecs register-task-definition \
+                    --cli-input-json file://new-task-definition.json \
+                    --region ${AWS_REGION}
+                """
+
+                echo 'New ECS Task Definition Registered Successfully.'
+            }
+        }
+		
+		stage('Deploy To ECS') {
+			steps {
+				echo "Triggering ECS Deployment..."
+
+				sh """
+					aws ecs update-service \
+					--cluster ${ECS_CLUSTER} \
+					--service ${ECS_SERVICE} \
+					--task-definition ${TASK_DEFINITION} \
+					--force-new-deployment
+				"""
+
+				echo "ECS Deployment Triggered Successfully."
+			}
+		}
+    }
+
+    post {
+        success {
+            echo '==================================='
+            echo 'BUILD SUCCESSFUL'
+            echo "Docker Image : ${IMAGE_TAG}"
+            echo "Repository   : ${ECR_REPOSITORY}"
+            echo '==================================='
+        }
+
+        failure {
+            echo '==================================='
+            echo 'BUILD FAILED'
+            echo '==================================='
+        }
+    }
+}
+
+---------------------------------------------------------------------------------------------------------------------------------
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

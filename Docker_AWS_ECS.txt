@@ -1,0 +1,845 @@
+Udemy:- Deploy Spring Boot Microservices on AWS ECS with Fargate (Sergey Kargopolov)
+-------------------------------------------------------------------------------------
+
+1. What is ECS ?
+A) ECS (Elastic Container Service) is AWS's fully managed container orchestration service that helps you deploy, run, manage, and scale containerized applications.
+-> ECS manages and orchestrates running Docker containers, just as Jenkins manages and orchestrates build and deployment pipelines.
+Main Responsibilities of ECS
+----------------------------
+Starting and stopping containers
+Restarting failed containers automatically
+Scaling containers up or down based on demand
+Deploying new application versions
+Managing application availability
+Integrating with Load Balancers to distribute traffic
+-> Just like Jenkins manages builds, ECS manages running Docker containers.
+-> It automates container lifecycle management, handles failures, supports load balancing and auto-scaling, and ensures applications remain highly available.
+
+2. What is ECR ?
+A) Elastic Container Registry (ECR) is AWS's Docker Hub. ECR stores Docker Images.
+
+3. What is a Task Definition?
+A) Blueprint that tells ECS how to run the container.
+-> To run this Docker Container, we need to tell ECS how much compute resources are required.
+-> After image is stored in ECR, ECS must know:
+a) Which image?
+b) How much CPU?
+c) How much Memory?
+d) Which Port?
+e) Environment Variables?
+-> All this information is stored in Task Definition
+-> ECS uses this Task Definition to instantiate new Tasks.
+-> Sometimes we need more than one application in a Task.
+-> We can create a Task Definition that will instantiate more than one application in a single Task.
+
+4. What is a Task?
+A) A Task is a Running Instance of Task Definition.
+-> ECS will use the Task Definition to instantiate a new Task.
+-> A Task can run an application that executes one time only and then quits.
+-> Task Definition: machine-service, CPU: 512 and Memory: 1024
+-> When ECS launches it: Task #1 Running
+-> This running container is called:Task
+
+5. ECS Cluster
+A) ECS Cluster is a logical grouping of Tasks and Services.
+-> If we have several different Microservices to deploy, we create separate Services for them.
+Ex:- machine-service and report-service.
+-> To group these multiple Services into a logical group, we create an ECS Cluster.
+
+Step-by-Step Flow
+------------------
+1. Build Docker Image. (machine-service:1.0)
+2. Push to ECR
+3. Create Task Definition. (Image, CPU, RAM and Port)
+4. Create ECS Service
+5. Service Starts Tasks
+6. Service Lives Inside a Cluster
+
+================================================================================================================================
+================================================================================================================================
+
+-> There are 2 Different Infrastructures that we can use to run our Docker COntainers with Elastic Container Service (ECS).
+1) Fargate:-
+-------------
+-> Simplest 1 to Use is Fargate.
+-> With fargate, We dont need to Manage any Virtual Servers Ourselves.
+-> We Do not Need to Update our Operating System of Virtual Servers and No need to install any Security Patches.
+-> Fargate Handles Infrastructure Management Aspects for Us.
+
+2) Elastic Compute Cloud (EC2):-
+---------------------------------
+-> Alternatively, For More Control over Infrastructure, we can run our services on EC2 Infrastructure instead.
+-> But in this case, We Have to Manage EC2 Instances Ourselves.
+-> EC2 Allows us to Start Up and Manage a Number of Virtual Servers.
+
+================================================================================================================================
+================================================================================================================================
+
+Task-1:- Push Docker Images to Elastic Container Registry (ECR)
+---------------------------------------------------------------
+-> Jus Like We Build Docker Images and We Push Docker Images to Docker Hub Repository, In Same way we Push Images to AWS ECR.
+
+Steps to Create ECR in AWS.
+----------------------------
+Step-1:- Search for Elastic Container Registry in AWS -> Create Repository -> Repo-Name like machine-service.
+Step-2:- Under Encryption Settings -> Check AWS KMS (Key Management Service) -> Check AWS managed Key -> create.
+-> Now We have New Repository Created. This Repo is Empty and Does not have any Images
+
+Scan Images for Vulnerabilities
+--------------------------------
+-> Under ECR -> Click Private Registry -> Features & Settings -> Scanning -> Check Basic Scanning -> Check "scan on push all repositories".
+-> We can also Set Scanning on Specific Images like "machine-service".
+-> For this, We need to Uncheck "scan on push all repositories" -> type image name such as "machine-service" and Click "Add Filter".
+-> But we Opted for option "scan on push all repositories" (Checked).
+-> We can Also Run Image Scan Manually After the Image is Pushed.
+-> Once we Push any Docker Image, We will be able to check Image Scan Report to see if there's any security vulnerabilities Found.
+
+--------------------------------------------------------------------------------------------------------------------------------------------
+
+Install or Update AWS ClI
+-------------------------
+-> To be able to Push Docker Container to ECR, We need to use Amazon CLI.
+-> Amazon CLI is Command Line Tool that we can either install in our Computer or We can run it in a Docker Container as well.
+
+Steps to Install AWS CLI in Local Machine
+------------------------------------------
+-> Go to "https://docs.aws.amazon.com/"
+-> Search for CLI in AWS Dashboard -> Search and Click on "Install the latest version of the AWS CLI".
+-> Scroll to "AWS CLI install instructions" and Click on macOS. Sine my OS is Mac.
+-> Under "Install the AWS CLI", Click on "Command line installer - All users".
+-> Execute Below 2 CMDs in Terminal 1 by 1,
+curl "https://awscli.amazonaws.com/AWSCLIV2.pkg" -o "AWSCLIV2.pkg" (downloads the AWS CLI installation file onto your Mac.)
+sudo installer -pkg ./AWSCLIV2.pkg -target / (installs AWS CLI on your Mac using administrator permissions.)
+aws --version (Verify the installation)
+-> First command downloads AWS CLI, and the second command installs it on your Mac.
+
+Why do we need AWS CLI?
+------------------------
+AWS CLI allows you to interact with AWS services directly from your terminal instead of logging into the AWS Management Console every time.
+
+--------------------------------------------------------------------------------------------------------------------------------------------
+
+Access Credentials for AWS CLI
+-------------------------------
+-> To find Amazon Security Credentials, Go to AWS Console and Search for "IAM" and Click on IAM.
+-> IAM Stands for Identity and Access Management.
+-> I can use Credentials of Existing User or I can Create New User and Give Necessary Permissions.
+-> Will Opt for New User.
+
+-> Steps are IAM -> IAM Users -> Create User
+-> Specify User Details with userName as "AWS_CLI_ECR" -> Next
+-> Check on "Attach policies directly" and Under "Permissions policies", Search For "ContainerRegistry" and Check for "AmazonElasticContainerRegistryPublicFullAccess" and "AmazonEC2ContainerRegistryFullAccess" -> Next -> Create User
+-> "AmazonElasticContainerRegistryPublicFullAccess" will allows us to work with Public Registries.
+-> "AmazonEC2ContainerRegistryFullAccess" will allows us to Work with Private Registries.
+-> We Created this user with name "AWS_CLI_ECR" and Gave Permission to Push Docker Images to ECR.
+
+Provide or Give Security Credentials for the User
+---------------------------------------------------
+-> IAM -> IAM Users -> Click on User Created -> Under Security Credentials, "Click on Create Access Key"
+-> Under Usecases Select "Command Line Interface (CLI)".
+-> Give Some Description and Click on "Create Access Key".
+-> Now We have Access Key and Secret Access Key for User "AWS_CLI_ECR"
+-> To Check If which user is Authenticated:- "aws sts get-caller-identity"
+-> CMD to check configured Access Key:- "aws configure list"
+
+Access key:- AKIAQREYW3UY6PVM6MYA
+Secret access key:- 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
+
+
+Important Notes
+----------------
+-> You are Currently Logged in as AWS Administrator. (vks.singhf@gmail.com as root User)
+-> But We Create a new IAM User to Define,
+a) Who can access your AWS account.
+b) What operations that user can perform.
+c) Which AWS services that user can access.
+d) How that user can authenticate.
+-> Once we have Installed AWS CLI, We need to Configure it to use Amazon Security Credentials.
+-> CLI will use to Interact with AWS.
+
+Think of IAM as an employee management system:
+a) IAM User = Employee
+b) Permissions/Policies = Employee's job responsibilities
+c) Access Keys = Credentials to access AWS programmatically.
+
+Why did we select CLI access only ?
+-----------------------------------
+-> Because we want this "AWS_CLI_ECR" user to access AWS through the terminal.
+-> There are two different ways to access AWS:
+
+Access type                      Purpose
+AWS Management Console          Login through a web browser using username and password
+AWS CLI     					Access AWS through terminal using Access Key and Secret Key
+
+-> We selected CLI because we don't need this user to log in to the AWS website.
+
+Why did we select these two policies or Permissions Only ?
+-----------------------------------------------------------
+"AmazonElasticContainerRegistryPublicFullAccess" and "AmazonEC2ContainerRegistryFullAccess"
+-> Purpose:- Access and Manage Public and Private Amazon ECR Registries through Amazon CLI.
+-> Amazon ECR (Elastic Container Registry) is a service where you store Docker container images.
+
+Use of Access and Secret Key
+-----------------------------
+-> You have created an IAM user and given it permissions to access Public and Private ECR.
+-> But how does AWS know that the person running commands in your Mac Terminal is actually that IAM user.
+-> That's where Access Key and Secret Key come in.
+-> Think of Access Key and Secret Key as your identity card and password for AWS CLI.
+Access Key ID:- Identifies which IAM user is making the request.
+Secret Access Key:- Helps authenticate the request and prove that the user is genuine.
+
+IAM User: Who are you?
+Access Key + Secret Key: Prove who you are when using CLI.
+IAM Policies: What are you allowed to do?
+
+--------------------------------------------------------------------------------------------------------------------------------------------
+
+Configure AWS CLI
+------------------
+-> We Will Configure Your AWS CLI to use Security Credentials that we have generated.
+-> Since We have Already Installed AWS CLI in Local Mac Machine, Go to Local Machine Mac Terminal and execute cmd "aws configure"
+-> Once we Execute "aws configure", we will be asked to provide below Details
+AWS Access Key ID [None]: AKIAQREYW3UY6PVM6MYA
+AWS Secret Access Key [None]: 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
+Default region name [None]: ap-southeast-2
+Default output format [None]: json
+-> CLI Will Store All these Configurations Details in a Default Credentials File in our Computer.
+-> We can view this file on Mac By Running cmd "vi ~/.aws/credentials".
+
+-> Our Credentials File will be Labelled with [default].
+-> This [default] is a name for this configuration or a Name of Default Configuration Profile. (Default Profile).
+-> This Configuration File can be Divided into Multiple Profiles where Each Profile is Configured to use Alternative Settings.
+-> Then We can Run AWS Commands using Specific Profile name.
+-> If We Dont Provide any Profile when Running ur AWS Command then By Default, AWS CLI will use Settings that are Found in a Default Profile.
+
+-> View the File and (Press ESC -> :wq -> Enter) to Quit the File.
+-> Now Our CLI is now Configured with Proper Security Credentials and We Should be able to use to Push Docker Image From Local Machine to ECR.
+
+--------------------------------------------------------------------------------------------------------------------------------------------
+
+Push Docker Image to Amazon Elastic Container Registry
+-------------------------------------------------------
+-> Go to -> ECR -> Repositories -> Click on machine-service (Repo)
+-> Once We jus Select on Repo, We Could see "View Push Commands" Button is Enabled.
+-> CLick on "View Push Commands" to See cmds to Build and Push Docker Images to ECR.
+-> Execute Below Commands Step By Step
+
+Step-1:-
+-> Since We have Already Configured and Logged in AWS CLI, Execute Below Command in Local Mac Terminal,
+aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com
+-> This is to Retrieve an authentication token and authenticate your Docker client to your registry. Use the AWS CLI:
+
+Step-2:-
+-> Build Your Docker Image. But Ensure In ur Terminal, u r inside ur Project Folder. Make Sure Docker Desktop is Running in Local Machine.
+-> Execute Command to Containerize your App into Docker Image.
+docker build -t machine-service . (or)
+docker build --platform linux/arm64 -t machine-service:latest .
+-> Check Platform of Docker Image:- docker image inspect machine-service:latest --format '{{.Os}}/{{.Architecture}}'
+
+Step-3:-
+-> Tag your Docker Image so that you can push this Image to a Repository.
+docker tag machine-service:latest 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com/machine-service:latest
+-> Will See a New Docker Image has been created
+
+Step-4:-
+-> Push Docker Image to ECR. Run the following command to push this image to your newly created AWS repository
+docker push 036827487537.dkr.ecr.ap-southeast-2.amazonaws.com/machine-service:latest
+
+Note:- For Each Microservice, We Need to Create New ECR for the Same.
+
+================================================================================================================================
+================================================================================================================================
+
+Creating New AWS Fargate Cluster
+---------------------------------
+-> ECS Cluster is a Logical Group of Tasks and Services.
+-> Login into AWS Console (HomePage)
+-> Search for Elastic Container Service(ECS) -> Click on Cluster (Left Side Panel) -> Create Cluster.
+-> Give Cluster Name as "machine_app_microservices_fargate_cluster" and All Default Options for other Fields.
+-> Under Infrastructure Section -> Select a method of obtaining compute capacity -> Selected (Fargate Only)
+-> Fargate Only:- Serverless - you don't think about creating or managing servers. Great for most common workloads.
+-> Click on Create. We Could see New CLuster Has been Created with Name "machine_app_microservices_fargate_cluster"
+
+
+What is VPC and Subnets During Creation of ECS Cluster
+
+Configure Task Definition and Containers
+-----------------------------------------
+-> Task Definition is Required to run a Docker Container in ECS Cluster.
+-> Task Definition tell AWS that What Container we want to run, which port no. we want to run this Container.
+-> We Can also Specify any Environmental Variable that we want to pass to this Docker Container.
+
+-> Once Task Definition is Created, Then we can use Task Definition to Start a New Task with a Docker Container
+
+Create Task Definition
+----------------------
+-> Task Definition will have Details Like,
+a) OS, Architecture, Network mode - Linux/X86_64
+b) CPU - 1vCPU - We Opted for 0.5vCPU
+c) Memory - 3GB - We Opted for 1 GB
+d) Under Task Execution role - We opted for -> Create New Role and By Default Settings -> Created New Role with name "ecsTaskExecutionRole".
+-> We Selected this "ecsTaskExecutionRole" Under Task execution role
+
+-> Search for Elastic Container Service(ECS) -> Click on Task Definition (Left Side Panel) -> Create New task Definition.
+-> Under Task Definition family -> Give name as "machine_microservice_task_definition"
+-> It is Called Family Name because this name will be used to Group Multiple Revisions of the Same Task under this 1 Name.
+-> Service Type: REPLICA, Desired Tasks: 1.
+
+-> Under Container-1 and Container Details Section, We need to Browse Image URI of Docker Image.
+-> Paste the Docker Image URI of Machine-MS.
+-> Give name as "machine_microservice" under Container details Section.
+-> Keep Container Port as 8081 since our Machine-MS is Running on 8081 Port.
+
+Note:-
+-> We can get the Image URI of Docker Image from ECR Repo which we recently Pushed Docker Images.
+-> Go to ECR -> CLick on Repo "machine-service" -> Click on "latest" under Image Tags -> Copy URL of URI
+
+Set Environment Variables
+--------------------------
+-> Continue to Above Section. (Same Page)
+-> Under "Environment variables" Section -> Under "Add individually" -> Click on Add environment variable
+-> Give Key: "spring.profiles.active" and Value: dev. Since our Machine_MS is Running on Dev Profile.
+-> Click on Create. We Could see A New Task Definition is Created with Name "machine_microservice_task_definition".
+
+------------------------------------------------------------------------------------------------------------------------------------
+
+Create a New ECS Service
+-------------------------
+-> We have Created a Task Definition with Name "machine_microservice_task_definition".
+-> Search for ECS -> Click on Task Definitions -> Select particular Task Definition.
+-> Once we Select "machine_microservice_task_definition" Task Definition to Deploy, We Could see Dropdown is Enabled with "Deploy" Option.
+-> Under that Deploy Dropdown, we could see Deploy Options like "Run a Task" and "Create Service"
+-> Since We want to Deploy this Task Definition as Long Running Service, we will opt for "Create Service".
+
+-> Under Create Service Page, Since we have Only 1 Task Definition and 1 Cluster, By Default Task and Cluster will be Selected.
+Under Compute Options:-
+-> Select Launch Type -> Select Launch Type as "Fargate" cos to Run Our Containers in this Task, We want Fargate as Serverless Infrastructure.
+-> Select Platform as "Latest" Platform Version.
+
+-> Under Networking -> Security Groups -> Check "Create a new security group".
+-> Give Security group name as "machine_ms_ecs_service_sg".
+-> Type: HTTP, Source: Anywhere.
+-> Click on Create. Now ECS Service is Started.
+
+
+Errors:-
+---------
+-> We Could See, our Service was Failed to get Deployed with Error like "CannotPullContainerError" and "Service Deployed rolled back because the circuit breaker Threshold was Exceeded".
+-> This is Because, ECS Expects "cpuArchitecture" as "X86_64", But Our Docker Image was Built for "ARM64".
+-> But Fargate is Trying to run "X86_64".
+-> These Details we can see in ECS -> Task definitions -> machine_microservice_task_definition -> Revision 1 -> JSON.
+-> Under Json, Look for the key "cpuArchitecture" which was initially Defined as "X86_64".
+
+Fix:-
+-----
+-> In the Same Page like ECS -> Task definitions -> machine_microservice_task_definition
+-> Click on "Create New Version with Json".
+-> File or Popup will Appear with Json Key and Values.
+-> Look for the key "cpuArchitecture" and change value from "X86_64" to "ARM64".
+-> A New Version of Task Definition will be Created. Currently 2 Versions Now.
+
+-> Since, New Version is Created for Task Definition, We need to Point our ECS Service to this New Version.
+-> Go to ECS -> Clusters -> Click on "machine_app_microservices_fargate_cluster" -> Select ECS Service.
+-> Once we Select our Service -> Click on Update -> Change Dropdown of "Task definition revision" from 1 to 2(Latest).
+-> Once We Click on Update. Changes will be Made.
+-> Select Service again and Click on "Force New Deployment.
+-> This Time we could see our Service will be Running Successfully.
+-> This Service starts with a new Task with our machine-service application running in a Docker Container.
+
+Test:
+-----
+-> Services -> Task -> Copy Public IP Address. ie. 3.27.13.98
+-> Run in Browser or in Postman this API:- http://3.27.13.98:8081/machine/api/v1/getMachineResponse/1
+-> We Could see Page was Keep on Loading But Expected API Response from Machine-Service.
+
+Fix:- (Enable Network Firewall)
+--------------------------------
+-> Configure Security Group to Allow Inbound Traffic on Port Number 8081. (FireWall)
+-> To Configure Security Group, Go to -> Services -> Click on Service -> Select "Configuration and networking".
+-> Under "Configuration and networking" Tab, Scroll to "Network configuration" and Look for Security Group and Click on url defined.
+-> New Page Will be Opened. Select "Inbound Rules" -> And Could See 2 Inbound Rules has been configured and Traffic allows on port 80.
+-> Since Our Machine-MS runs on Port 8081, We dont need these 2 Rules with 80 Port and Will Delete Them.
+-> Click on "Edit Inbound Rules" -> Add rule.
+-> Add 2 Rules
+Type:- Custom TCP
+Port Range:- 8081 (In Both Rules)
+Source Type:- Anywhere-IPv4(Public) and Anywhere-IPv6(Private)
+-> Click on Save Rules.
+-> Once u run API:- http://3.27.13.98:8081/machine/api/v1/getMachineResponse/1 in Browser and Postman, we could see JSON Response.
+-> Which Confirms Our Machine-Service is Up and Running.
+
+----------------------------------------------------------------------------------------------------------------------------------------
+
+Stop Currently Running Task
+----------------------------
+1) ECS -> Clusters -> Click on Specific Cluster. You will be Redirected to Services Page.
+-> Under Services -> Click on Tasks Tab -> Check Tasks u want to Stop -> Click on Stop.
+-> But If we Click on Stop then A New Task will be Start Up Automatically.
+-> This is Because ECS Service Which is Managing this Task has been configured to make sure that there is atleast 1 task Running.
+-> This is Configured During Service Creation and Under "Desired tasks" we could see 1.
+-> And If we Stop Currently Running Task Manually for Any Reason, Then This ECS Service will start a New Task Right Away.
+
+-> We can change this Service Behaviour.
+-> Select Specific Service -> Click update -> Change "Desired tasks" value from "1" to "0" -> Update.
+-> We Could See, Task has been Stopped.
+
+Start Existing Task
+-------------------
+-> Under Services -> Click on Tasks Tab -> Check Specific Service -> Click Update Services.
+-> Change "Desired tasks" value from "0" to "1" -> Update.
+-> We Could see, Task has been Started.
+
+----------------------------------------------------------------------------------------------------------------------------------------
+
+In Prod Why we Opt for 443 Instead of 8080 and 8081
+----------------------------------------------------
+-> In Production, We Almost Never Expose Microservices Ports like 8080, 8081...8761 directly to the Internet.
+-> Instead Internet -> HTTPS (443) -> Application Load Balancer -> machine-service:8081.
+-> Port 443 is the Standard Port for HTTPS (Secure HTTP)
+
+Benefits
+---------
+✅ Encrypted traffic (SSL/TLS)
+✅ Protects passwords, JWTs, API data
+✅ Required by most companies
+✅ Browsers show secure lock icon
+✅ Compliance requirements (PCI, GDPR, etc.)
+
+Typical Production Security Group (ALB Security Group)
+-------------------------------------------------------
+InBound:-
+Type - HTTPS
+Protocol - TCP
+Port - 443
+Source - 0.0.0.0/0 and ::/0
+
+Optionally:-
+------------
+Type - HTTPS
+Protocol - TCP
+Port - 80  (Port 80 is usually used to redirect to Domain)
+Source - 0.0.0.0/0
+
+================================================================================================================================
+================================================================================================================================
+
+Application Load Balancer 
+--------------------------
+-> Main Point of Access to your Application.
+-> Equally Balances Incoming Traffic Between Running Instances of Microservices.
+-> ALB can Perform Health Checks of Running Instances and if 1 of the instances is down or not responding, Then ALB will not route request to that instance.
+Client -> Requests HTTP Request -> ALB -> Route Requests to ECS Service
+-> In Each ECS Service , Multiple Task Will be Running with New IP Address.
+-> ALB can balance traffic between several microservices.
+
+-> Once We Enable ALB for our ECS Service, We will see that we can also create Target Group.
+-> Target Group allows us to Logically group Tasks into a group and then route requests to 1 or more registered targets.
+-> This allows us to deploy new version of microservice and then route certain percentage (80%) of Traffic to 1 Group and Certain percentage of traffic to another Group (20%). This is Called Blue-Green Deployment.
+-> This Allows us to carefully introduce and test a new version of our Code.
+-> Initially we route only a small percentage of Traffic to a New Group and then we can increase that percentage a little bit more, Test Little bit more and if all is good then we can increase that percentage even more.
+-> And Finally if everthing is working well, we can route 100% of Traffic to a new Version.
+
+----------------------------------------------------------------------------------------------------------------------------------------
+
+Types of Load Balancers
+------------------------
+-> When Enabling Load Balancer in ECS Service, We will have a choice to Select 1 of 2 Load Balancers.
+1) Application Load Balancer (HTTP and HTTPS)
+2) Network Load Balancer (TCP, TLS, UDP)
+
+----------------------------------------------------------------------------------------------------------------------------------------
+
+Enable ALB for our Machine-Service
+-----------------------------------
+-> Initially, We Created a Task Definition with Name "machine_microservice_task_definition" and on top of Task Definition we opted and created a New ECS Service.
+-> We Will create a New ECS Service again on top of Same Task Defintion and Enable ALB on this Service.
+
+-> Check Task Definition "machine_microservice_task_definition" -> Deploy Dropdown Button Will Appear.
+-> Under Deploy Dropdown, Select Create Service. A New Page Will Open for Create Service,
+-> Follow Below inputs,
+
+Under Service details Section:-
+Task definition revision - Select Latest 2. (We Created new version since docker Image was not Working and CReate New Image to Work)
+Service name - machine_microservice_lb_service
+
+Under Environment section:-
+Select Launch Type
+Launch Type - Fargate
+Platform Version - Latest
+
+Under Deployment configuration:-
+Scheduling strategy - Replica
+Desired Tasks - 2 //ECS Service starts 2 Tasks which means 2 Instances of micro-service app running
+-> Each Instance will run on its Own IP Address and Load Balancer will balance incoming traffic equally between 2 instances.
+Health check grace period - 20 (secs) //health status of app will be checked only after 20 secs after Service Starts. default is 0
+
+Under Networking:-
+Under Security Group -> Choose "Use an existing security group" and Under "Security group name" drop down, Choose the Security Group we created earlier with Name "machine_ms_ecs_service" and Remove or cross default security groups.
+
+Under Load Balancing:-
+Under Load Balancer Type Dropdown -> Choose Application Load Balancer.
+choose "Create a new load balancer" since we dont have any Load Balancers Yet.
+Load balancer name - machine-ms-lb
+Target Group - choose "Create new Target Group"
+
+Target Group:- 
+---------------
+Target Group will be used to group Multiple Tasks into 1 Group.
+Ex:- This Machine-ms will start 2 Tasks Since we Selected Desired Tasks as "2".
+-> Both of these tasks will join a target group that we are going to create here.
+-> Think a Task a as a Target and then all tasks or all targets that this ECS Service will start, They will all be Grouped under a name that we are Creating here.
+-> Then Load Balancer will then route HTTP Requests to this Target Group.
+-> If ECS Service scales up and starts a New Task, this new Task will then be added to this Group.
+-> If 1 of the Tasks stops, then it will be removed from this group.
+-> Then Load Balancer will route traffic to only available tasks in this group.
+
+Target group name - machine-ms-target-group.
+Health check path - /actuator/health (Make Sure u added Actuator Dependency in Pom.xml)
+-> CLick Create. We Could see  Service is Created with name "machine_microservice_lb_service" and its Up and Running with 2 Tasks.
+
+----------------------------------------------------------------------------------------------------------------------------------------
+
+Add Security Group for Load Balancer
+-------------------------------------
+-> To Find Load Balancer -> Go to -> EC2 -> Under Load Balancing Click Load Balancers -> We Could 1 LB which we just created "machine-ms-lb".
+-> Select "machine-ms-lb" -> Under "Security" Tab -> Click Security Groups.
+-> We Could see 1 Security Group with Name "machine_ms_ecs_service_sg" which we have created for machine-ms service (1st Task).
+-> CLick on Security Group "machine_ms_ecs_service_sg" and we could see Inbound Rules we have defined with Port 8081 for (IPV4 and IPV6).
+
+-> Inbound Rules with Port 8081 was Created for our machine-ms.
+-> This is a Problem because our Load Balancer is listening to Port 80.
+-> We can Either Update Security Group and Allow port 80 or We can create Separate Security Group to be used by ALB Only.
+
+-> We Will create a new Security Group to be used by ALB only.
+-> Create Security Group -> A New Security Group Page Will Open.
+
+Under Create security group:-
+Security group name - machine-ms-LoadBalancer-SG
+Type - Custom Type
+Port Range - 80 (Cos ALB is Configured to listen to Port 80)
+Source - Anywhere-IPv4 and Anywhere-IPv4
+-> Click Create Security Group. 
+Note:- We Added 2 Rules.
+
+-> Once New Security Group is Created. Go to -> Load Balancer and Choose "machine-ms-lb" which we have created Recently.
+-> Once We Select LB, Go to -> Security Tabs -> Edit -> Choose Security Group with Name "machine-ms-LoadBalancer-SG".
+-> Also Remove By Default Security Group Selected with Name "machine_ms_ecs_service_sg" for 1st machine-ms service.
+-> Save Changes.
+-> Now This Load Balancer have Security Group which is Listening to port 80.
+
+----------------------------------------------------------------------------------------------------------------------------------------
+
+Trying How Application Works With ALB
+--------------------------------------
+-> Go to -> Load Balancer -> Choose "machine-ms-lb".
+-> Once we choose this LB, Details Page will open and Under Details Page look for DNS Name.
+-> This DNS name will be the Name of the Application Load Balancer.
+-> We Can use this DNS name to access my application via Load Balancer.
+-> This DNS Name does not Changes and it stays same even if i restart all my tasks.
+-> Even if All IP Addresses of all my tasks change, I can still use this URL to send HTTP requests to my service that are running behing this LB.
+
+-> Copy DNS Name "machine-ms-lb-1313597155.ap-southeast-2.elb.amazonaws.com" and Paste in Postman to Test Rest API.
+-> URL:- http://machine-ms-lb-1313597155.ap-southeast-2.elb.amazonaws.com/machine/api/v1/getMachineResponse
+-> I got the Successful Response from Postman as Json Response.
+-> Now LB will Distribute the HTTP request Traffic across all available Service. In Our Case, Its 2 Services Up and Running (2 Tasks).
+
+----------------------------------------------------------------------------------------------------------------------------------------
+
+How New Build Works
+--------------------
+-> Since We have Already Created a Task Defintion which contains OS and Container Related Fields.
+-> We Also Created Clusters which Contains Service Names.
+-> Once We do any New Build with tag latest or v2, We Build the jar and Build the Docker Image to ECR.
+-> Once we could see Latest Docker Image as v2 Docker Image (New Image), We can Create a new Task Revision under Task Definitions.
+-> While Creating New Task Revision on top of v1, All Config changes will appear in New Task Revision.
+-> In this New Task Revision, we need to change image url from "v1 or latest" to "v2", so that this new Task will have New Docker Image.
+-> Once we created a New Revision pointing docker Image to v2, Under ECS -> Clusters -> Services -> Choose Specific Service.
+-> Once we choose Service like "machine_microservice_lb_service" (in our case), Click Update Service.
+-> Under Update Service Page, We need to change "Task definition revision" value to latest(3) in our case.
+-> By this, New Build changes will be deployed.
+
+-> Also Ensure This New Service is Pointing to Appropriate ALB, and ALB Should be Pointing to Newly Security Group and Target Group.
+-> We Created New ALB "machine-ms-lb" specifically for this Service to Enable ALB.
+-> We Also Created SG which inbound rules are 80 Port, and Mapped this ALB to use this Security Group.
+
+-> Tested API with ALB Enabled with ALB DNS Name and Got the Response.
+-> Could see while hitting Below API, Could see I am getting response from Both Services (Desired Tasks - 2).
+http://machine-ms-lb-1313597155.ap-southeast-2.elb.amazonaws.com/machine/api/v1/getIpAddress.
+
+Note:-
+-------
+-> In Microservices, We use Spring Cloud Load Balancer for DownStream Microservice which is Called Client-Side Load Balancing.
+-> For External Traffic, We used AWS Application Load Balancer(ALB) which is Called Server-Side Load Balancing.
+
+================================================================================================================================
+================================================================================================================================
+
+ESC Auto Scaling
+-----------------
+-> If Load on our Application Increases or Decreases, Based on that, ECS Service will automatically Increase or Decrease the Amount of Running Tasks.
+-> We can Configure a Minimum Count to make sure that ECS Service Does not scale down below Specified Count.
+
+-> Decision When to Scale Up and When to Scale Down will be based on the Metrics that we will configure.
+-> We Have 3 Options to configure this Auto Scaling,
+1) Average CPU Utilization:- We can Configure value to 70. Say Auto Scaling When CPU Usage hits >70%
+2) Average Memory Utilization
+3) Average Count Per Target
+
+-> AWS Also Creates Couple of Alarms in Amazon Cloud Watch Service.
+-> 1st Alarm will be used to Trigger the "Scale Out" Activity to Deal with High Demand at Peak Times to Add More Tasks.
+-> 2nd Alarm will be used to Trigger the "Scale In" Activity to Reduce no. of Running Tasks When Load is Low.
+-> This Alarm will Trigger based on Auto Scaling Configuration we Choose from Above 3.
+-> When Our Application is being Used, ECS Service will be Publishing Cloud Watch Metrics with Average CPU or Memory Usage.
+
+-> This Metrics Will be Inspected and if the Usage is Above the Configured Value, Then "Scale Out" Alarm Will Trigger.
+-> Once "Scale Out" Alarm Will Trigger, ECS Service will Start More Tasks in our Cluster.
+
+-> Once Peak Time is Over and lets say CPU Utilization drops and <70%, Then "Scale In" Alarm Will Trigger.
+-> Once "Scale In" Alarm Will Trigger, ECS Service will Start Reduce No. of Running Tasks in our Cluster.
+
+Configure Auto Scaling in ECS
+------------------------------
+-> ECS Services -> Select Service with Name "machine_ms_service_lb" -> Update Service.
+-> Change Desired Tasks to 1 and Scroll Down to "Service Auto Scaling" Section.
+-> Check "Use service auto scaling".
+-> Give "Minimum number of tasks" to 1. This Must be Equal or Less Than Desired No. of Tasks.
+-> Give "Maximum number of tasks" to 3. When Load Increases, ECS Will Start 1 More Tasks and Max 3 Tasks Can be Created if Load Increases.
+-> Under Scaling Policy Section -> "Scaling policy type" -> Select "Target Tracking".
+
+-> Target Tracking Scaling Policy will increase or Decrease the No. of Tasks that ur Service runs based on target value for a Specific metric.
+-> We will be Selecting type of Metrics Under "ECS Service metric" Drop down.
+-> Under "ECS Service metric" Drop down, It could be "AvgCPUUtilization", "AvgMemoryUtilization" and "ALBRequestCountPerTarget" and Others.
+-> Will Select "ALBRequestCountPerTarget", Target - 1, Scale-out cooldown period - 10, Scale-in cooldown period - 30 (In Secs).
+-> Policy Name- "machine-ms-target-scaling-policy"
+
+Scale-Out cooldown period
+---------------------------
+-> Once Traffic Crosses Target Value, It will Auto Scale and Creates a New Task.
+-> Once Task is Created, Cool Down Period Starts say 10 secs.
+-> This 10 Secs means, ECS waits for 10 secs after increasing no. of tasks.
+-> After 10 Secs, It will aggregate CPU-1 and CPU-2 value. If it still crosses 70% combing both CPU-1 and CPU-2 then It will start a New Task Again.
+
+Scale-In cooldown period
+---------------------------
+-> If the average utilization remains below the target value for a sufficient period, ECS considers the service over-provisioned.
+-> ECS reduces the desired task count gradually (for example, from 3 tasks to 2 tasks).
+-> Before stopping a task, the ALB stops sending new requests to that task.
+-> Existing requests are allowed to complete during the deregistration/draining period.
+-> After traffic is drained, ECS stops the task safely.
+-> A Scale-In Cooldown Period prevents ECS from removing additional tasks immediately.
+-> Scale-In cooldown is typically longer than Scale-Out cooldown to avoid rapid fluctuations in task count.
+-> This approach helps prevent a situation where tasks are removed and then immediately added back when traffic increases again.
+
+================================================================================================================================
+================================================================================================================================
+
+Amazon RDS - Creating MySQL Database
+-------------------------------------
+-> Search for RDS -> Click Databases (Left Panel) -> Create Data (Full Configuration).
+Engine Type - MySQL
+Choose a database creation method - Full Configuration
+Templates - Free Tier
+MySQL Version - 8.4.11
+DB instance identifier - machine
+DB Master UserName:- admin
+DB Master Password:- RdsEcsV1
+Database Authentication - password Authentication
+Public Access - No
+VPC Security Group(Firewall) -> Create New -> Fill New VPC security group name as "machine-ms-rds-db-sg"
+Initial Database Name - machine  //DB Name
+Backup - UnCheck
+
+Creating New ECS Task Definition With MySQL Connection Details
+--------------------------------------------------------------
+-> We can use Existing Task Defintion Revision But in that we have used dev as profile.
+-> Since we are going to use as "prod" env as Spring Profile, we are Creating a New Task Definition Revision.
+
+-> Go to -> ECS -> Task Defintions -> Select Exisiting Task Definition "machine_microservice_task_definition" -> Select any Task Revision -> Click "Create New Revision".
+-> Under Encironment Variable Section -> Key:- machine_microservice_task_definition and value:- prod.
+-> Ensure You have a Separate Spring Profile in machine-ms or u create a New Profile with "prod" env with MySQL DB Credentials.
+-> We can either update Mysql DB properties of prod with new username and paswword which we created in RDS AWS or We can pass credentials using task Definition Environmental Variables.
+-> We will Keep password encrypted and pass the New Password to My Application at Runtime using Task Definition Environment Variables.
+
+Configure Environment Variable for MySQL Database Properties in Task Definition
+--------------------------------------------------------------------------------
+# MySQL Database Configuration
+spring.datasource.url=jdbc:mysql://localhost:3306/test1  -> jdbc:mysql://${HOST_NAME:localhost}:${DATABASE_PORT:3306}/${DATABASE_NAME:test1}
+spring.datasource.username=root 						 -> ${DATABASE_USER_NAME:root}
+spring.datasource.password=                              -> ${DATABASE_USER_PASSWORD:root}
+
+-> Above is the DB Props for Prod with runtime env where localhost will be picked as optional if HOST_NAME is Not Available.
+-> In Task Definition, Under Encironment Variable Section -> Clicked on "Add Environment Variable" and Added for Below Fields,
+
+Key                       Value
+--------------------------------
+HOST_NAME 	              machine.c5ci4g4aafwv.ap-southeast-2.rds.amazonaws.com     			 
+DATABASE_PORT             3306
+DATABASE_NAME             machine
+DATABASE_USER_NAME        admin
+DATABASE_USER_PASSWORD    RdsEcsV1
+
+-> We Can Find Above DB Details Under -> RDS -> Databases -> Click on DB We Created -> Under "Connectivity & security" -> Click Endpoints.
+-> We Use Exisiting ECS Service "machine_ms_service_lb" Which is Enabled with ALB and Auto Scaling to Use the DB Credentials.
+-> But Before that, We Ensure We Also Added Prod env to add DB Properties in our Mahcine-MS.
+
+Configure Security Group for Amazon RDS Database
+------------------------------------------------
+-> Go to -> Amazon Elastic Container Service -> Clusters -> Services -> Click Service "machine_ms_service_lb" -> Click Configuration Tab.
+-> Under "Configuration and networking", U will see SG ID for this ECS Service which was Enabled with ALB and Auto Scaling.
+-> Click on SG ID -> Redirected to New Page -> Copy Security Group ID.
+
+-> Go to -> RDS -> Click DB which we Created -> Under "Connectivity & security" -> Scroll to Security group -> Click on Inbound Rules Row.
+-> New Page Will be Open -> Click Inbound Rules Tab -> Edit Existing Inbound Rules.
+Type - MYSQL/Aurora
+Source Type - Custom
+Source - Copy the SG ID which u Recently Copied which was Belong to ECS Service "machine_ms_service_lb".
+
+-------------------------------------------------------------------------------------------------------------------------------------------
+
+Testing API with New DB Changes
+-------------------------------
+-> 1st I Created a Separate Spring Profile Config for "prod" environment.
+-> In Application Properies of prod, I have Configured Runtime environments By Dynamic Values as Shown Above.
+-> Builded Docker Image with New Build say v9.
+-> Created New Task Revision with Environment Variables Key and Value as Shown Above like Key-"HOST_NAME" and Value-"machine.c5ci4g4aafwv.ap-southeast-2.rds.amazonaws.com".
+-> Created Other Environment Variables for Other Keys.
+-> Pointed Image URI to v9 in New Revision.
+-> Updated Service "machine_ms_service_lb" pointing Revision to Newly Created Revision say 14(Latest).
+-> Tested Below API's and Able to Get Response.
+http://machine-ms-lb-1313597155.ap-southeast-2.elb.amazonaws.com/machine/api/v1/getEmployeeById/1
+http://machine-ms-lb-1313597155.ap-southeast-2.elb.amazonaws.com/machine/api/v1/getIpAddress
+http://machine-ms-lb-1313597155.ap-southeast-2.elb.amazonaws.com/machine/api/v1/getMachineResponse
+
+-------------------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------------------
+
+Centralized Configuration with Amazon Parameter Store
+-----------------------------------------------------
+-> Parameter Store Provides Secure and Heirarchial Storage for Configuration Data Management and Secrets Management.
+-> In Parameter Store, We Store Data in the form of Key Value Pair.
+-> In Parameter Store, We can Encrypt Password and Store in a Parameter Store Encrypted.
+
+Creating Configuration Parameter in Amazon Parameter Store
+-----------------------------------------------------------
+-> In AWS Dashboard Console -> Search "Parameter Store" -> Click Parameter Store -> Click "Create Parameter".
+-> Name:- /prod/machine-ms/mysql/database-name (Follows Heirarchial Structure).
+-> Type - String. Tier - Standard (Stores Up to 1000 Parameters
+-> Under Value, Fill Value with DB Name. in our case "machine" is our DB Name. So provide Value field with "machine".
+-> CLick "Create Parameter".
+-> We Created only 1 Parameter to store the Name of MySQL DB. ie. Database Name.
+
+-> We Will Create a New Parameter to Store Sensitive Information like Password.
+-> Name:- "/prod/machine-ms/mysql/database-user-password"
+-> This Time we Select Type as "SecureString". This will Encrypt Sensitive Data.
+
+-> But to Encrypt Parameter Value, We have to Use Key Management Service (KMS) Key.
+-> KMS Allows us to Create, Manage and COntrol Cryptographic Keys Across your Application.
+-> Now We have to Select "My Current Account" or "Another Account". Will Opt for "My Own Account".
+-> If we Select "My Current Account" then other users of this Account will also have access to the Value of this Parameter.
+-> Under Value, Fill Value with DB Password and Click "Create Parameter".
+-> Create Other parameters for Other Required Keys.
+
+-> Once We Created Configuration Parameters, We have to use these parameters in Task Definition.
+-> We will pass these Parameters Under Task Definition -> New Task Revision -> Under Environment Variables.
+-> Currently, Our Encironment Variables contains Hardcoded Values of DB, So we will replace these hardcoded values and Make them Read from Parameters Store.
+-> To Change Value for DATABASE_PORT Environment Value, Change Value Type from "Value" to "ValueFrom".
+-> Once we select "Value Type" as "ValueFrom", In Value Field, instead of value, we will specify path to a configuration property, then the value will be read from Parameter Store.
+-> Path to Parameter Store Value is "arn:aws:ssm:ap-southeast-2:036827487537:parameter/prod/machine-ms/mysql/database-port".
+-> U also get Path for Each field from -> Click on any parameter name u created -> Look for "arn" -> Copy "arn" value.
+arn:- arn(Amazon Resource Name) Uniquely Identifies Amazon Resource. Our Config Parameter is also Amazon Resource, we can use our value to access it.
+ssm:- ssm(Amazons System Manager)
+ap-southeast-2:- Region
+036827487537:- Account ID
+/prod/machine-ms/mysql/database-port:- Parameter Path of DB Port
+
+For Other Environment Values
+----------------------------
+arn:aws:ssm:ap-southeast-2:036827487537:parameter/prod/machine-ms/mysql/database-host-name
+arn:aws:ssm:ap-southeast-2:036827487537:parameter/prod/machine-ms/mysql/database-name
+arn:aws:ssm:ap-southeast-2:036827487537:parameter/prod/machine-ms/mysql/database-user-name
+arn:aws:ssm:ap-southeast-2:036827487537:parameter/prod/machine-ms/mysql/database-user-password
+
+-> Once I Updated Above parameter values in Environment Variables Value, Click Create "Create". New Task Definition Revision will be CReated with 15th Version.
+-> Also Need to Update the Service to Map this Latest Revision Pointing to Revision 15.
+-> But We Need to have Permission to Access Parameter Store. Parameter Store Will Not Allow Our Task to Access Config Parameters.
+
+Update Task Execution Role to Grant Permission to Access Config Parameters in the Parameters Store.
+---------------------------------------------------------------------------------------------------
+-> Go to Amazon Elastic Container Service -> Clusters -> Services -> Open "machine_ms_service_lb" ECS Service.
+-> Click "Configuration and networking" Tab -> Look for "Task definition: revision" and Open.
+-> In Overview Panel Look for "Task execution role" and Open. For Me Page was Not Accesible so Followed -> IAM -> Roles -> Look for and Click on "ecsTaskExecutionRole".
+-> A New Page Will be Open. Click "Add Permission (Attach Policy)" -> And Look for "AmazonSSMReadOnlyAccess" Policy -> Select this Policy -> Click "Add Permissions".
+-> This "AmazonSSMReadOnlyAccess" Policy will allow our Task Execution Role to Read Config Parameters from Parameter Store.
+
+Try How It Works
+----------------
+-> To Check If machine-ms works with Config Parameters, We need to Make DB and Service Up and Running.
+-> Tested Below API to CHeck if We are getting Response from API+DB and Able to got the Response.
+http://machine-ms-lb-1313597155.ap-southeast-2.elb.amazonaws.com/machine/api/v1/getEmployeeById/1
+
+-------------------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------------------
+
+How Cloud Watch Logs Enabled While Working with ECS
+---------------------------------------------------
+-> While Creating Task Definition, I Enabled "Use Log Collection" and Selected "Amazon CloudWatch" as "Destination"
+-> This configuration adds the awslogs log driver to the container definition.
+-> Whenever the Spring Boot application writes logs to stdout/stderr, ECS captures those logs through the awslogs driver.
+
+-> Also I have Added "AmazonECSTaskExecutionRolePolicy" Policy Under TaskExecutionRole.
+-> This Policy provides Permissions to "logs:CreateLogStream" and "logs:PutLogEvents" which allow ECS to create log streams and publish container logs to CloudWatch.
+
+-> These Logs are Stored Under CloudWatch -> Logs -> Log Groups.
+-> Under Log Groups We could probably see Log Group Name as "/ecs/machine_microservice_task_definition". 
+-> Logs We Generally See Under Service -> Tasks -> Logs are Actually Being Read From CloudWathch Log Groups.
+
+-------------------------------------------------------------------------------------------------------------------------------------------
+-------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
